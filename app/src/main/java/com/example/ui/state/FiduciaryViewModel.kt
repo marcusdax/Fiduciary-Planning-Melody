@@ -46,6 +46,13 @@ import com.example.domain.engine.PropertyUnderwritingEngine.PropertyDeal
 import com.example.domain.engine.PropertyUnderwritingEngine.StrategyId
 import com.example.domain.engine.PropertyUnderwritingEngine.UnderwritingInput
 import com.example.domain.engine.PropertyUnderwritingEngine.UnderwritingResult
+import com.example.domain.engine.BehavioralBoostEngine
+import com.example.domain.engine.FiduciaryAttestationEngine
+import com.example.domain.engine.FiduciaryAttestationEngine.FiduciaryAttestationBundle
+import com.example.domain.engine.FiduciaryAttestationEngine.VerificationResult
+import com.example.domain.engine.RenovationRoiEngine
+import com.example.domain.engine.RenovationRoiEngine.DemographicCohort
+import com.example.domain.engine.RenovationRoiEngine.RenovationOptimizationPlan
 import com.example.domain.engine.WorkflowEngine
 import com.example.domain.engine.WorkflowEngine.PlanningAction
 import com.example.domain.engine.WorkflowEngine.PlanningStage
@@ -136,6 +143,15 @@ data class InsightsUiState(
                 p.strategy
             )
         }
+    ),
+    val renovationBudgetCap: Double = 25_000.0,
+    val selectedCohort: DemographicCohort = RenovationRoiEngine.profileForMarket(
+        PropertyUnderwritingEngine.PROPERTIES.first().marketId
+    ).dominantCohort,
+    val renovationPlan: RenovationOptimizationPlan = RenovationRoiEngine.optimizeRenovationBundle(
+        marketId = PropertyUnderwritingEngine.PROPERTIES.first().marketId,
+        baseMonthlyRent = PropertyUnderwritingEngine.PROPERTIES.first().rent,
+        budgetCap = 25_000.0
     )
 )
 
@@ -205,7 +221,26 @@ data class AdvisorUiState(
     val docScanResult: DocumentScanResult = AdvisorEngine.scanDocument(
         "variable-annuity-statement.pdf",
         "Policy #VA-44810 balance $320,000. Includes 6.5% surrender charge schedule and 1.25% M&E fee with revenue sharing disclosure."
-    )
+    ),
+    val attestationChain: List<FiduciaryAttestationBundle> = listOf(
+        FiduciaryAttestationEngine.attestAnalysis(
+            analysisType = FiduciaryAttestationEngine.AnalysisType.MONTE_CARLO_RUN,
+            params = mapOf(
+                "portfolio" to 750_000.0,
+                "withdrawal" to 40_000.0,
+                "years" to 25,
+                "regime" to MacroRegime.STAGFLATION.id
+            ),
+            results = mapOf(
+                "regime" to MacroRegime.STAGFLATION.id,
+                "paths" to 250
+            ),
+            chainPrevHash = "GENESIS",
+            timestampEpochMs = 1_760_000_000_000L
+        )
+    ),
+    val latestVerification: VerificationResult? = null,
+    val chainIntegrityValid: Boolean = true
 )
 
 class FiduciaryViewModel(application: Application) : AndroidViewModel(application) {
@@ -238,6 +273,23 @@ class FiduciaryViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _handoffRef = MutableStateFlow<String?>(null)
     val handoffRef: StateFlow<String?> = _handoffRef.asStateFlow()
+
+    private val _smartRaiseCommitPct = MutableStateFlow(2.0)
+    val smartRaiseCommitPct: StateFlow<Double> = _smartRaiseCommitPct.asStateFlow()
+
+    private val _hasSimulatedSmart = MutableStateFlow(false)
+    val hasSimulatedSmart: StateFlow<Boolean> = _hasSimulatedSmart.asStateFlow()
+
+    private val _hasOptimizedRenovation = MutableStateFlow(false)
+    val hasOptimizedRenovation: StateFlow<Boolean> = _hasOptimizedRenovation.asStateFlow()
+
+    private val _hasVerifiedAttestation = MutableStateFlow(false)
+    val hasVerifiedAttestation: StateFlow<Boolean> = _hasVerifiedAttestation.asStateFlow()
+
+    fun setSmartRaiseCommitPct(pct: Double) {
+        _smartRaiseCommitPct.value = pct.coerceIn(0.0, 5.0)
+        if (pct > 0.0) _hasSimulatedSmart.value = true
+    }
 
     private val _insights = MutableStateFlow(InsightsUiState())
     val insights: StateFlow<InsightsUiState> = _insights.asStateFlow()
@@ -409,12 +461,29 @@ class FiduciaryViewModel(application: Application) : AndroidViewModel(applicatio
         selectedPropertyId: String,
         input: UnderwritingInput,
         strategy: StrategyId,
-        levers: Set<String>
+        levers: Set<String>,
+        budgetCap: Double? = null,
+        cohort: DemographicCohort? = null
     ) {
+        val cur = _insights.value
+        val deal = PropertyUnderwritingEngine.PROPERTIES.firstOrNull { it.id == selectedPropertyId }
+            ?: PropertyUnderwritingEngine.PROPERTIES.first()
+        val effectiveBudget = (budgetCap ?: cur.renovationBudgetCap).coerceIn(2_500.0, 100_000.0)
+        val effectiveCohort = cohort ?: if (selectedPropertyId != cur.selectedPropertyId) {
+            RenovationRoiEngine.profileForMarket(deal.marketId).dominantCohort
+        } else {
+            cur.selectedCohort
+        }
         val res = PropertyUnderwritingEngine.calcUW(input, strategy, levers)
         val doe = PropertyUnderwritingEngine.computeDOERuns(input, strategy, levers)
         val grid = PropertyUnderwritingEngine.dscrGrid(input, strategy, levers)
         val score = PropertyUnderwritingEngine.scoreDeal(res, doe, input.locationScore)
+        val renoPlan = RenovationRoiEngine.optimizeRenovationBundle(
+            marketId = deal.marketId,
+            baseMonthlyRent = input.rent,
+            budgetCap = effectiveBudget,
+            targetCohort = effectiveCohort
+        )
         _insights.update {
             it.copy(
                 selectedPropertyId = selectedPropertyId,
@@ -424,9 +493,66 @@ class FiduciaryViewModel(application: Application) : AndroidViewModel(applicatio
                 result = res,
                 doe = doe,
                 dscrGrid = grid,
-                score = score
+                score = score,
+                renovationBudgetCap = effectiveBudget,
+                selectedCohort = effectiveCohort,
+                renovationPlan = renoPlan
             )
         }
+    }
+
+    fun updateRenovationBudget(budgetCap: Double) {
+        val cur = _insights.value
+        _hasOptimizedRenovation.value = true
+        recomputeInsights(
+            selectedPropertyId = cur.selectedPropertyId,
+            input = cur.input,
+            strategy = cur.strategy,
+            levers = cur.selectedLevers,
+            budgetCap = budgetCap,
+            cohort = cur.selectedCohort
+        )
+    }
+
+    fun selectDemographicCohort(cohort: DemographicCohort) {
+        val cur = _insights.value
+        _hasOptimizedRenovation.value = true
+        recomputeInsights(
+            selectedPropertyId = cur.selectedPropertyId,
+            input = cur.input,
+            strategy = cur.strategy,
+            levers = cur.selectedLevers,
+            budgetCap = cur.renovationBudgetCap,
+            cohort = cohort
+        )
+    }
+
+    fun applyOptimizedRenovations() {
+        val cur = _insights.value
+        val classicMatches = RenovationRoiEngine.matchingClassicLeverIds(cur.renovationPlan)
+        _hasOptimizedRenovation.value = true
+        recomputeInsights(
+            selectedPropertyId = cur.selectedPropertyId,
+            input = cur.input,
+            strategy = cur.strategy,
+            levers = classicMatches,
+            budgetCap = cur.renovationBudgetCap,
+            cohort = cur.selectedCohort
+        )
+        recordAttestation(
+            analysisType = FiduciaryAttestationEngine.AnalysisType.PROPERTY_UNDERWRITING,
+            params = mapOf(
+                "propertyId" to cur.selectedPropertyId,
+                "budgetCap" to cur.renovationBudgetCap,
+                "cohort" to cur.selectedCohort.id,
+                "levers" to classicMatches.sorted().joinToString(",")
+            ),
+            results = mapOf(
+                "netCost" to cur.renovationPlan.totalNetCost.toInt(),
+                "monthlyRentGain" to cur.renovationPlan.combinedMonthlyRentGain.toInt(),
+                "paybackMonths" to "%.1f".format(cur.renovationPlan.combinedPaybackMonths)
+            )
+        )
     }
 
     // ---- Planning & Workflow ----
@@ -663,15 +789,71 @@ class FiduciaryViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun runRegimeStress(regime: MacroRegime) {
+        val mc = AdvisorEngine.runRegimeMonteCarlo(
+            _advisor.value.monteCarloPortfolio,
+            _advisor.value.monteCarloWithdrawal,
+            25,
+            regime
+        )
         _advisor.update { s ->
             s.copy(
                 selectedRegime = regime,
-                monteCarloResult = AdvisorEngine.runRegimeMonteCarlo(
-                    s.monteCarloPortfolio,
-                    s.monteCarloWithdrawal,
-                    25,
-                    regime
-                )
+                monteCarloResult = mc
+            )
+        }
+        recordAttestation(
+            analysisType = FiduciaryAttestationEngine.AnalysisType.MONTE_CARLO_RUN,
+            params = mapOf(
+                "portfolio" to _advisor.value.monteCarloPortfolio,
+                "withdrawal" to _advisor.value.monteCarloWithdrawal,
+                "years" to 25,
+                "regime" to regime.id
+            ),
+            results = mapOf(
+                "survivalPct" to "%.2f".format(mc.successProbabilityPct),
+                "wilson95Low" to "%.2f".format(mc.wilson95.lowPct),
+                "wilson95High" to "%.2f".format(mc.wilson95.highPct),
+                "p50Terminal" to mc.p50TerminalBalance.toLong()
+            )
+        )
+    }
+
+    fun recordAttestation(
+        analysisType: FiduciaryAttestationEngine.AnalysisType,
+        params: Map<String, Any?>,
+        results: Map<String, Any?>
+    ) {
+        _advisor.update { s ->
+            val prev = s.attestationChain.lastOrNull()?.attestationHash ?: "GENESIS"
+            val bundle = FiduciaryAttestationEngine.attestAnalysis(
+                analysisType = analysisType,
+                params = params,
+                results = results,
+                chainPrevHash = prev
+            )
+            val updatedChain = s.attestationChain + bundle
+            s.copy(
+                attestationChain = updatedChain,
+                chainIntegrityValid = FiduciaryAttestationEngine.verifyChain(updatedChain)
+            )
+        }
+    }
+
+    fun verifyLatestAttestation() {
+        val cur = _advisor.value
+        val latest = cur.attestationChain.lastOrNull() ?: return
+        val verification = FiduciaryAttestationEngine.verifyBundle(latest)
+        val chainOk = FiduciaryAttestationEngine.verifyChain(cur.attestationChain)
+        _hasVerifiedAttestation.value = verification.valid && chainOk
+        _advisor.update {
+            it.copy(
+                latestVerification = verification,
+                chainIntegrityValid = chainOk,
+                crmScreenMessage = if (verification.valid && chainOk) {
+                    "Offline Merkle verification PASSED for ${latest.analysisId} (chain of ${cur.attestationChain.size} receipts intact)."
+                } else {
+                    "Attestation verification FAILED: ${verification.reason}"
+                }
             )
         }
     }
@@ -927,6 +1109,28 @@ class FiduciaryViewModel(application: Application) : AndroidViewModel(applicatio
                         selectAdvisorTab(AdvisorTab.GUARD)
                         applied++
                     }
+                }
+                AgentActionType.OPTIMIZE_RENOVATION_BUNDLE -> {
+                    cmd.demographicCohortId?.let { cid ->
+                        DemographicCohort.entries.firstOrNull {
+                            it.id.equals(cid, ignoreCase = true) || it.name.equals(cid, ignoreCase = true)
+                        }?.let { selectDemographicCohort(it) }
+                    }
+                    cmd.renovationBudgetCap?.let { updateRenovationBudget(it) }
+                    applyOptimizedRenovations()
+                    _pendingNavigation.value = AppDestination.INSIGHTS
+                    applied++
+                }
+                AgentActionType.VERIFY_ATTESTATION_RECEIPT -> {
+                    verifyLatestAttestation()
+                    selectAdvisorTab(AdvisorTab.GUARD)
+                    _pendingNavigation.value = AppDestination.ADVISOR
+                    applied++
+                }
+                AgentActionType.SIMULATE_SMART_ESCALATION -> {
+                    setSmartRaiseCommitPct(cmd.smartRaiseCommitPct ?: 2.0)
+                    _pendingNavigation.value = AppDestination.HOUSEHOLD
+                    applied++
                 }
             }
         }

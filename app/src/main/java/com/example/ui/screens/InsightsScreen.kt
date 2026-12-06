@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +55,8 @@ import com.example.domain.engine.Formatters
 import com.example.domain.engine.PropertyUnderwritingEngine
 import com.example.domain.engine.PropertyUnderwritingEngine.DscrStatus
 import com.example.domain.engine.PropertyUnderwritingEngine.StrategyId
+import com.example.domain.engine.RenovationRoiEngine
+import com.example.domain.engine.RenovationRoiEngine.DemographicCohort
 import com.example.ui.components.DisclosureFooter
 import com.example.ui.components.EtchedSectionHeader
 import com.example.ui.components.FactorProgressRow
@@ -546,6 +550,139 @@ fun InsightsScreen(viewModel: FiduciaryViewModel) {
                     Spacer(Modifier.height(6.dp))
                     Text("${inc.name} (${inc.kind})", style = MaterialTheme.typography.titleSmall, color = tokens.gold)
                     Text(inc.note, style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
+                }
+            }
+        }
+
+        // ODASI Demographic Intelligence & Ultra-Efficient Renovation ROI Optimizer
+        item {
+            val plan = state.renovationPlan
+            val demo = plan.marketProfile
+            EtchedSectionHeader(
+                "07",
+                "ODASI Renovation ROI & Demographic Intel",
+                "ACS MOE uncertainty propagation, payback-ranked interventions, incentive mining (≤25%), and zoning pre-checks."
+            )
+            Spacer(Modifier.height(10.dp))
+            MachinedPlate(accentRim = true) {
+                Text("TARGET OCCUPANT COHORT", style = MaterialTheme.typography.labelSmall, color = tokens.gold)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DemographicCohort.entries.forEach { cohort ->
+                        FilterChip(
+                            selected = state.selectedCohort == cohort,
+                            onClick = { viewModel.selectDemographicCohort(cohort) },
+                            label = { Text(cohort.label) },
+                            modifier = Modifier.testTag("cohort_${cohort.id}")
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                PlanningSlider(
+                    label = "Renovation budget cap",
+                    value = state.renovationBudgetCap.toFloat(),
+                    valueText = Formatters.money(state.renovationBudgetCap, currency = currency),
+                    range = 5_000f..95_000f,
+                    steps = 17,
+                    onValueChange = { viewModel.updateRenovationBudget(it.toDouble()) },
+                    testTag = "insights_odasi_budget_slider"
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    RecessedWell(
+                        label = "ACS Income (±MOE)",
+                        value = Formatters.compactMoney(demo.medianIncome, currency),
+                        receipt = "±${Formatters.compactMoney(demo.medianIncomeMoe, currency)} · WFH ${demo.wfhSharePct}%",
+                        modifier = Modifier.weight(1f)
+                    )
+                    RecessedWell(
+                        label = "Net Bundle Cost",
+                        value = Formatters.money(plan.totalNetCost, currency = currency),
+                        receipt = "Incentives -${Formatters.money(plan.totalIncentiveSavings, currency = currency)} (${"%.1f".format(plan.effectiveDiscountPct)}%)",
+                        modifier = Modifier.weight(1f),
+                        valueColor = tokens.ok
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    RecessedWell(
+                        label = "Est. Rent Lift (MOE)",
+                        value = "+${Formatters.money(plan.combinedMonthlyRentGain, currency = currency)}/mo",
+                        receipt = "Range +${Formatters.money(plan.combinedRentGainLow, currency = currency)}–+${Formatters.money(plan.combinedRentGainHigh, currency = currency)}",
+                        modifier = Modifier.weight(1f),
+                        valueColor = tokens.accent
+                    )
+                    RecessedWell(
+                        label = "Blended Payback",
+                        value = if (plan.combinedPaybackMonths > 0.0) "${"%.1f".format(plan.combinedPaybackMonths)} mo" else "—",
+                        receipt = "${plan.selectedBundle.size} of ${plan.rankedAll.size} ranked selected",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (plan.selectedBundle.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("CHEAPEST, HIGHEST-RETURN BUNDLE", style = MaterialTheme.typography.labelSmall, color = tokens.gold)
+                    Spacer(Modifier.height(4.dp))
+                    plan.selectedBundle.take(5).forEachIndexed { idx, ranked ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "${idx + 1}. ${ranked.intervention.label}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = tokens.ink
+                                )
+                                Text(
+                                    "${ranked.intervention.category.label} · Net ${Formatters.money(ranked.netCostAfterIncentives, currency = currency)} · +${Formatters.money(ranked.monthlyRentGain, currency = currency)}/mo",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.muted
+                                )
+                            }
+                            StatusReadoutPill("${"%.0f".format(ranked.paybackMonths)}m payback", SignalTone.OK)
+                        }
+                    }
+                }
+                if (plan.zoningChecks.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = tokens.rule)
+                    Spacer(Modifier.height(8.dp))
+                    Text("ZONING & CODE PRE-CHECK", style = MaterialTheme.typography.labelSmall, color = tokens.gold)
+                    Spacer(Modifier.height(4.dp))
+                    plan.zoningChecks.forEach { z ->
+                        val tone = when (z.severity) {
+                            "PERMIT_REQUIRED" -> SignalTone.WARN
+                            "REVIEW" -> SignalTone.ACCENT
+                            else -> SignalTone.OK
+                        }
+                        StatusReadoutPill("${z.ruleId} · ${z.title}", tone)
+                        Spacer(Modifier.height(3.dp))
+                        Text("${z.detail} ${z.pathway}", style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = viewModel::applyOptimizedRenovations,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("insights_apply_odasi_btn"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = tokens.accent,
+                        contentColor = tokens.accentInk
+                    )
+                ) {
+                    Text("Apply Matching Levers & Sign Merkle Receipt")
                 }
             }
         }

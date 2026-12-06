@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.domain.engine.BehavioralBoostEngine
 import com.example.domain.engine.Formatters
 import com.example.domain.engine.HouseholdPictureEngine
 import com.example.domain.engine.HouseholdPictureEngine.ConsentRetention
@@ -74,10 +75,27 @@ fun HouseholdScreen(
     val teachMe by viewModel.teachMe.collectAsStateWithLifecycle()
     val consent by viewModel.handoffConsent.collectAsStateWithLifecycle()
     val handoffRef by viewModel.handoffRef.collectAsStateWithLifecycle()
+    val smartCommitPct by viewModel.smartRaiseCommitPct.collectAsStateWithLifecycle()
+    val hasSimulatedSmart by viewModel.hasSimulatedSmart.collectAsStateWithLifecycle()
+    val hasOptimizedRenovation by viewModel.hasOptimizedRenovation.collectAsStateWithLifecycle()
+    val hasVerifiedAttestation by viewModel.hasVerifiedAttestation.collectAsStateWithLifecycle()
     var showWorkDialog by remember { mutableStateOf(false) }
 
     val picture = remember(inputs) { viewModel.buildHouseholdPicture(inputs) }
     val receipt = remember(picture) { HouseholdPictureEngine.pictureReceipt(picture) }
+    val smartResult = remember(inputs, smartCommitPct) {
+        BehavioralBoostEngine.simulateSmartEscalation(inputs, smartCommitPct)
+    }
+    val mastery = remember(picture, hasOptimizedRenovation, hasVerifiedAttestation, hasSimulatedSmart, consent) {
+        BehavioralBoostEngine.evaluateMastery(
+            picture = picture,
+            goals = emptyList(),
+            hasOptimizedRenovation = hasOptimizedRenovation,
+            hasVerifiedAttestation = hasVerifiedAttestation,
+            hasSimulatedSmart = hasSimulatedSmart,
+            hasReviewedConsent = HouseholdPictureEngine.isConsentValid(consent)
+        )
+    }
 
     val scoreTone = when {
         picture.riskScore >= 80 -> SignalTone.OK
@@ -515,6 +533,69 @@ fun HouseholdScreen(
                         Text("Request an advisor review")
                     }
                 }
+            }
+        }
+
+        // Behavioral Science Boost: SMarT Raise Pre-Commitment & Capability Mastery
+        item {
+            EtchedSectionHeader(
+                "05",
+                "Behavioral Boost · SMarT Escalator & Mastery",
+                "Pre-committing future raises bypasses present bias without cutting today's budget (Thaler & Benartzi; Nature Human Behaviour)."
+            )
+            Spacer(Modifier.height(10.dp))
+            MachinedPlate(accentRim = true) {
+                PlanningSlider(
+                    label = "Future raise pre-commitment",
+                    value = smartCommitPct.toFloat(),
+                    valueText = "+${"%.1f".format(smartCommitPct)}% / yr",
+                    range = 0f..5f,
+                    steps = 9,
+                    onValueChange = { viewModel.setSmartRaiseCommitPct(it.toDouble()) },
+                    testTag = "household_smart_slider"
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    RecessedWell(
+                        label = "Projected Boost",
+                        value = "+${Formatters.money(smartResult.incrementalWealthDelta, currency = currency)}",
+                        receipt = "+${Formatters.money(smartResult.extraMonthlyIncomeAt4Pct, currency = currency)}/mo at 4%",
+                        modifier = Modifier.weight(1f),
+                        valueColor = tokens.ok
+                    )
+                    RecessedWell(
+                        label = "Readiness Lift",
+                        value = "${smartResult.baselineReadinessScore} → ${smartResult.boostedReadinessScore}",
+                        receipt = "${smartResult.yearsToRetire} yrs · 3% raise model",
+                        modifier = Modifier.weight(1f),
+                        valueColor = tokens.accent
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(smartResult.behavioralInsight, style = MaterialTheme.typography.bodySmall, color = tokens.ink2)
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = tokens.rule)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("CAPABILITY MASTERY · ${mastery.tierLabel.uppercase()}", style = MaterialTheme.typography.labelSmall, color = tokens.gold)
+                    StatusReadoutPill("${mastery.completedCount}/${mastery.totalCount} (${mastery.masteryPct}%)", SignalTone.ACCENT)
+                }
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (mastery.masteryPct / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = tokens.accent,
+                    trackColor = tokens.wellHi
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Next smallest boost: ${mastery.nextSmallestBoost}", style = MaterialTheme.typography.bodySmall, color = tokens.muted)
             }
         }
 

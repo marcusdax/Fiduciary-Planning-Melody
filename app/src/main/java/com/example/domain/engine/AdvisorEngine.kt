@@ -217,7 +217,10 @@ object AdvisorEngine {
         val successProbabilityPct: Double,
         val p10TerminalBalance: Double,
         val p50TerminalBalance: Double,
-        val p90TerminalBalance: Double
+        val p90TerminalBalance: Double,
+        val wilson95: ConformalUncertaintyEngine.WilsonInterval = ConformalUncertaintyEngine.wilsonInterval(0, 0),
+        val conformalTerminalBand: ConformalUncertaintyEngine.ConformalBand =
+            ConformalUncertaintyEngine.conformalBandFromSamples(DoubleArray(0), 0.0)
     )
 
     fun runRegimeMonteCarlo(
@@ -249,13 +252,24 @@ object AdvisorEngine {
             terminals[p] = bal
         }
         terminals.sort()
+        val p50 = terminals[(paths * 0.50).toInt()]
+        val wilson = ConformalUncertaintyEngine.wilsonInterval(survived, paths)
+        val regimeShift = regime == MacroRegime.STAGFLATION || regime == MacroRegime.TAIL_SHOCK
+        val conformal = ConformalUncertaintyEngine.conformalBandFromSamples(
+            samples = terminals,
+            pointEstimate = p50,
+            regimeShiftActive = regimeShift,
+            floorZero = true
+        )
         return RegimeMonteCarloResult(
             regime = regime,
             pathsRun = paths,
             successProbabilityPct = (survived.toDouble() / paths) * 100.0,
             p10TerminalBalance = terminals[(paths * 0.10).toInt()],
-            p50TerminalBalance = terminals[(paths * 0.50).toInt()],
-            p90TerminalBalance = terminals[(paths * 0.90).toInt()]
+            p50TerminalBalance = p50,
+            p90TerminalBalance = terminals[(paths * 0.90).toInt()],
+            wilson95 = wilson,
+            conformalTerminalBand = conformal
         )
     }
 

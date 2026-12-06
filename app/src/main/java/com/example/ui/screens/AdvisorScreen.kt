@@ -160,6 +160,65 @@ fun AdvisorScreen(viewModel: FiduciaryViewModel) {
                         )
                     }
                 }
+
+                item {
+                    val latestBundle = state.attestationChain.lastOrNull()
+                    MachinedPlate {
+                        EtchedSectionHeader(
+                            "02",
+                            "Offline Merkle Attestation Chain",
+                            "Tamper-evident SHA-256 Merkle receipts over non-PII inputs & outputs (ported from k-dense-byok)."
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            RecessedWell(
+                                label = "Chain Integrity",
+                                value = if (state.chainIntegrityValid) "INTACT" else "TAMPERED",
+                                receipt = "${state.attestationChain.size} linked receipt(s)",
+                                modifier = Modifier.weight(1f),
+                                valueColor = if (state.chainIntegrityValid) tokens.ok else tokens.crit
+                            )
+                            RecessedWell(
+                                label = "Latest Receipt",
+                                value = latestBundle?.analysisId?.take(12) ?: "NONE",
+                                receipt = latestBundle?.analysisType?.label ?: "Run any model",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (latestBundle != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Input Merkle Root: ${latestBundle.inputRoot.take(24)}...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.ink2
+                            )
+                            Text(
+                                text = "Attestation Hash: ${latestBundle.attestationHash.take(24)}...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.gold
+                            )
+                        }
+                        state.latestVerification?.let { ver ->
+                            Spacer(Modifier.height(6.dp))
+                            StatusReadoutPill(
+                                label = if (ver.valid) "Verified Offline" else "Verification Failed",
+                                tone = if (ver.valid) SignalTone.OK else SignalTone.CRIT
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(ver.reason, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = viewModel::verifyLatestAttestation,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("advisor_verify_merkle_btn")
+                        ) {
+                            Text("Verify Offline Merkle Chain")
+                        }
+                    }
+                }
             }
 
             AdvisorTab.CRM -> {
@@ -214,7 +273,7 @@ fun AdvisorScreen(viewModel: FiduciaryViewModel) {
                     MachinedPlate {
                         EtchedSectionHeader(
                             "01",
-                            "Regime-Calibrated Monte Carlo",
+                            "Regime-Calibrated Monte Carlo & Conformal UQ",
                             "250-path seeded simulation over 25 years (${Formatters.compactMoney(750_000.0, currency)} start, ${Formatters.compactMoney(40_000.0, currency)}/yr draw)."
                         )
                         Spacer(Modifier.height(8.dp))
@@ -235,11 +294,13 @@ fun AdvisorScreen(viewModel: FiduciaryViewModel) {
                         }
                         Spacer(Modifier.height(10.dp))
                         val mc = state.monteCarloResult
+                        val ci = mc.wilson95
+                        val band = mc.conformalTerminalBand
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             RecessedWell(
-                                label = "Durability",
+                                label = "Durability (95% Wilson CI)",
                                 value = Formatters.pct(mc.successProbabilityPct, 1),
-                                receipt = "${mc.pathsRun} paths · ${mc.regime.label}",
+                                receipt = "95% CI: ${"%.1f".format(ci.lowPct)}%–${"%.1f".format(ci.highPct)}% (n=${ci.sampleSize})",
                                 modifier = Modifier.weight(1f),
                                 valueColor = if (mc.successProbabilityPct >= 80) tokens.ok else tokens.warn
                             )
@@ -250,6 +311,28 @@ fun AdvisorScreen(viewModel: FiduciaryViewModel) {
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            RecessedWell(
+                                label = "Conformal 90% Band",
+                                value = "${Formatters.compactMoney(band.low90, currency)}–${Formatters.compactMoney(band.high90, currency)}",
+                                receipt = "Distribution-free finite-sample",
+                                modifier = Modifier.weight(1f)
+                            )
+                            RecessedWell(
+                                label = "Conformal 95% Band",
+                                value = "${Formatters.compactMoney(band.low95, currency)}–${Formatters.compactMoney(band.high95, currency)}",
+                                receipt = if (band.regimeShiftActive) "+10% shift cushion" else "Exchangeable baseline",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        StatusReadoutPill(
+                            label = if (band.regimeShiftActive) "Regime-Shift UQ Cushion Active" else "Conformal Calibration Nominal",
+                            tone = if (band.regimeShiftActive) SignalTone.WARN else SignalTone.OK
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(band.exchangeabilityNote, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
                     }
                 }
 
