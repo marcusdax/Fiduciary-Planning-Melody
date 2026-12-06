@@ -92,7 +92,10 @@ class FiduciaryAiRepository {
                             taxIncome = obj.optDoubleOrNull("taxIncome"),
                             tax401k = obj.optDoubleOrNull("tax401k"),
                             taxHsa = obj.optDoubleOrNull("taxHsa"),
-                            taxRothConv = obj.optDoubleOrNull("taxRothConv")
+                            taxRothConv = obj.optDoubleOrNull("taxRothConv"),
+                            renovationBudgetCap = obj.optDoubleOrNull("renovationBudgetCap"),
+                            demographicCohortId = obj.optStringOrNull("demographicCohortId"),
+                            smartRaiseCommitPct = obj.optDoubleOrNull("smartRaiseCommitPct")
                         )
                     )
                 }
@@ -185,7 +188,13 @@ class FiduciaryAiRepository {
                 "taxIncome" to Schema.double("Federal tax calculator gross income in USD"),
                 "tax401k" to Schema.double("401(k) pre-tax contribution in USD"),
                 "taxHsa" to Schema.double("HSA contribution in USD"),
-                "taxRothConv" to Schema.double("Roth conversion amount in USD")
+                "taxRothConv" to Schema.double("Roth conversion amount in USD"),
+                "renovationBudgetCap" to Schema.double("Budget cap in USD for OPTIMIZE_RENOVATION_BUNDLE"),
+                "demographicCohortId" to Schema.enumeration(
+                    values = listOf("young_prof", "families", "value_renters", "seniors", "str_guests"),
+                    description = "Target occupant cohort for OPTIMIZE_RENOVATION_BUNDLE"
+                ),
+                "smartRaiseCommitPct" to Schema.double("Percentage of future annual raises to pre-commit (0.0-5.0) for SIMULATE_SMART_ESCALATION")
             ),
             optionalProperties = listOf(
                 "targetScreen", "themeId", "teachMeEnabled", "propertyId", "strategyId",
@@ -194,7 +203,8 @@ class FiduciaryAiRepository {
                 "annualIncome", "annualSpending", "guaranteedIncome", "lifeCover", "debts",
                 "riskTolerance", "price", "rent", "downPct", "rate", "opexPct", "rehab",
                 "horizonAssets", "horizonSpending", "horizonYears", "taxIncome", "tax401k",
-                "taxHsa", "taxRothConv"
+                "taxHsa", "taxRothConv", "renovationBudgetCap", "demographicCohortId",
+                "smartRaiseCommitPct"
             )
         )
     }
