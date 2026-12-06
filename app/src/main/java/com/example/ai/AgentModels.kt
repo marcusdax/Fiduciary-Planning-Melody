@@ -35,7 +35,10 @@ enum class AgentActionType {
     ADD_WORKFLOW_ACTION,
     RUN_REGIME_STRESS,
     LOAD_CRM_HOUSEHOLD,
-    RUN_GUARD_EVAL
+    RUN_GUARD_EVAL,
+    OPTIMIZE_RENOVATION_BUNDLE,
+    VERIFY_ATTESTATION_RECEIPT,
+    SIMULATE_SMART_ESCALATION
 }
 
 data class AgentActionCommand(
@@ -74,7 +77,10 @@ data class AgentActionCommand(
     val taxIncome: Double? = null,
     val tax401k: Double? = null,
     val taxHsa: Double? = null,
-    val taxRothConv: Double? = null
+    val taxRothConv: Double? = null,
+    val renovationBudgetCap: Double? = null,
+    val demographicCohortId: String? = null,
+    val smartRaiseCommitPct: Double? = null
 )
 
 data class ParsedAgentReply(
@@ -121,12 +127,12 @@ Capabilities:
         )
         AppDestination.HOUSEHOLD -> listOf(
             "Explain my Readiness Score & Three Movements",
-            "What if I retire at 67 and save more?",
+            "Simulate a +2% SMarT future-raise pre-commitment",
             "Turn on Teach Me and explain my tax window"
         )
         AppDestination.INSIGHTS -> listOf(
-            "Explain DSCR, cap rate, and DOE runs",
-            "Test Kitchen + Curb levers on Elmwood",
+            "Rank cheapest high-ROI renovations under $25k",
+            "Explain ACS demographic MOE & incentive savings",
             "Switch to Sunridge 4-plex Value-add"
         )
         AppDestination.PLANNING -> listOf(
@@ -135,8 +141,8 @@ Capabilities:
             "Capture a 25-year horizon into Next Steps"
         )
         AppDestination.ADVISOR -> listOf(
-            "Explain 10,000-bps SHAP and SHA-256 receipts",
-            "Run Tail Shock Monte Carlo stress test",
+            "Verify my offline Merkle attestation receipt",
+            "Explain Wilson 95% CI & conformal bands on Tail Shock",
             "Load Alvarez household into Guard evaluator"
         )
     }
@@ -161,26 +167,28 @@ Capabilities:
                 Functions on this screen: Surface Finish Polarity switcher (Cobalt BGA, Machined Chrome, Dusk Gunmetal), surface navigation launch cards (Household, Insights, Planning, Advisor), and the Capability Value Map filterable by verdict (Adopt/Pilot/Defer) and target surface.
             """.trimIndent()
             AppDestination.HOUSEHOLD -> """
-                Active Screen: Household (Personal Financial Picture)
-                Functions on this screen: Readiness Score ring (5 weighted parts: Readiness 40%, Income floor 25%, Cover 15%, Debt 10%, Posture 10%), 6 instrument wells, interactive sliders, risk posture control, Three Movements cards, Tax Window indicator, Teach Me educational drawer, Show Work formula & FNV-1a receipt drawer, ranked Next Moves, and unbundled 3-checkbox Advisor Handoff Consent.
+                Active Screen: Household (Personal Financial Picture + SMarT Behavioral Boost)
+                Functions on this screen: Readiness Score ring (5 weighted parts: Readiness 40%, Income floor 25%, Cover 15%, Debt 10%, Posture 10%), 6 instrument wells, interactive sliders, SMarT future-raise pre-commitment simulator, Capability Mastery progress, risk posture control, Three Movements cards, Tax Window indicator, Teach Me educational drawer, Show Work formula & FNV-1a receipt drawer, ranked Next Moves, and unbundled 3-checkbox Advisor Handoff Consent.
             """.trimIndent()
             AppDestination.INSIGHTS -> """
-                Active Screen: Insights (AUCTUM.Insights Property & Renovation Studio)
-                Functions on this screen: Property selector (dallas-elmwood, austin-cedar, phoenix-sunridge, stpete-harbor), Strategy switcher (hold, brrrr/Value-add, str/Short-term), 6 underwriting sliders (price, rent, downPct, rate, opexPct, rehab), 4 renovation value-engineering levers (curb, systems, kitchen, adu), 6-factor Deal Score, 10-year Equity/Cash/Loan projection chart, 8-run DOE stress test, 5x5 DSCR sensitivity grid, and submarket incentive profiles.
+                Active Screen: Insights (AUCTUM.Insights + ODASI Demographic & Renovation ROI Studio)
+                Functions on this screen: Property selector (dallas-elmwood, austin-cedar, phoenix-sunridge, stpete-harbor), Strategy switcher (hold, brrrr/Value-add, str/Short-term), 6 underwriting sliders, ODASI 12-intervention Renovation ROI Ranker with ACS demographic MOE propagation, Federal/State/Municipal Incentive Miner (up to 25% net cost reduction), deterministic Zoning & Code Pre-Checker, 6-factor Deal Score, 10-year Equity/Cash/Loan projection chart, 8-run DOE stress test, and 5x5 DSCR sensitivity grid.
             """.trimIndent()
             AppDestination.PLANNING -> """
                 Active Screen: Planning (Calculators & 6-Stage Next Steps Workflow)
                 Functions on this screen: Two sub-modes — Calculators (Horizon comparison, Annuity income estimator, Life protection gap estimator, 2024 Federal Tax brackets) and Next steps (6 sequential planning stages: Gather information -> Analyze choices -> Ready for review -> Waiting for approval -> In progress -> Verified complete, with separate authorization & completion evidence gates).
             """.trimIndent()
             AppDestination.ADVISOR -> """
-                Active Screen: Advisor (Command Center & Governance)
-                Functions on this screen: 3 tabs — Guard & SHAP (PII email/phone/SSN redaction, education-only claim screening, 10,000-bps SHAP attribution, SHA-256 receipt), CRM Book (6 example households: harlow, alvarez, chen, patel, vance, reyes), and Regimes & Scan (250-path Macro Regime Monte Carlo across baseline/stagflation/rate_cut/tail_shock + deterministic Document Risk Scanner).
+                Active Screen: Advisor (Command Center, Merkle Attestation & Conformal Stress)
+                Functions on this screen: 3 tabs — Guard & SHAP (PII redaction, education-only claim screening, 10,000-bps SHAP attribution, SHA-256 receipt, Offline Merkle Attestation Chain Verifier), CRM Book (6 example households: harlow, alvarez, chen, patel, vance, reyes), and Regimes & Scan (250-path Macro Regime Monte Carlo with Wilson 95% CIs and distribution-free Conformal 90%/95% terminal bands + deterministic Document Risk Scanner).
             """.trimIndent()
         }
 
         val currentDeal = PropertyUnderwritingEngine.PROPERTIES.firstOrNull { it.id == insights.selectedPropertyId }
         val activeAction = planning.actions.firstOrNull { it.id == planning.selectedActionId }
         val selectedHousehold = AdvisorEngine.EXAMPLE_HOUSEHOLDS.firstOrNull { it.id == advisor.selectedHouseholdId }
+        val renoPlan = insights.renovationPlan
+        val mc = advisor.monteCarloResult
 
         return """
             === LIVE APP STATE SNAPSHOT ===
@@ -197,6 +205,7 @@ Capabilities:
             Selected Property: ${currentDeal?.shortName ?: insights.selectedPropertyId} (${insights.selectedPropertyId}), Strategy: ${insights.strategy.id} (${insights.strategy.label})
             Inputs -> Price: ${Formatters.money(insights.input.price)}, Rent: ${Formatters.money(insights.input.rent)}/mo, Down: ${insights.input.downPct}%, Rate: ${insights.input.rate}%, OpEx: ${insights.input.opexPct}%, Rehab: ${Formatters.money(insights.input.rehab)}
             Active Levers: ${insights.selectedLevers.joinToString().ifEmpty { "None" }}
+            ODASI Plan -> Cohort: ${renoPlan.targetCohort.label}, BudgetCap: ${Formatters.money(renoPlan.budgetCap)}, Selected: ${renoPlan.selectedBundle.size} items, NetCost: ${Formatters.money(renoPlan.totalNetCost)} (Incentives -${Formatters.money(renoPlan.totalIncentiveSavings)}), EstRentGain: +${Formatters.money(renoPlan.combinedMonthlyRentGain)}/mo, Payback: ${"%.1f".format(renoPlan.combinedPaybackMonths)} mo
             Derived -> CapRate: ${Formatters.pct(insights.result.capRate)}, DSCR: ${Formatters.ratio(insights.result.dscr)}, Monthly CF: ${Formatters.money(insights.result.mCf)}, DOE Pass: ${insights.doe.passCount}/8, Deal Score: ${insights.score.score}/100 (${insights.score.verdict})
 
             [Planning State]
@@ -207,8 +216,9 @@ Capabilities:
 
             [Advisor State]
             Active Tab: ${advisor.tab.label}, Guard Allowed: ${advisor.guardResult.allowed}, Redactions: ${advisor.guardResult.piiRedactedCount}, Receipt: ${advisor.guardResult.receiptId}
+            Merkle Attestation Chain: ${advisor.attestationChain.size} receipt(s), Latest Verified: ${advisor.latestVerification?.valid ?: false}
             Selected CRM Household: ${selectedHousehold?.name ?: advisor.selectedHouseholdId} (${selectedHousehold?.trigger ?: ""})
-            Monte Carlo -> Regime: ${advisor.selectedRegime.label}, Survival: ${Formatters.pct(advisor.monteCarloResult.successProbabilityPct)}, P50 Terminal: ${Formatters.money(advisor.monteCarloResult.p50TerminalBalance)}
+            Monte Carlo -> Regime: ${advisor.selectedRegime.label}, Survival: ${Formatters.pct(mc.successProbabilityPct)} [95% Wilson CI: ${"%.1f".format(mc.wilson95.lowPct)}%-${"%.1f".format(mc.wilson95.highPct)}%], P50 Terminal: ${Formatters.money(mc.p50TerminalBalance)}, Conformal 90%: [${Formatters.money(mc.conformalTerminalBand.low90)}..${Formatters.money(mc.conformalTerminalBand.high90)}]
         """.trimIndent()
     }
 }
