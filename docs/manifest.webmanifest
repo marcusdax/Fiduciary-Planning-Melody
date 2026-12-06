@@ -1,0 +1,19 @@
+{
+  "name": "Fiduciary OS — AUCTUM Planning Workspace",
+  "short_name": "Fiduciary OS",
+  "description": "Educational household financial planning, ODASI property & renovation ROI underwriting, and verifiable Merkle attestation workspace.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0B1526",
+  "theme_color": "#0B1526",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,6 +1,15 @@
-# Fiduciary OS (Android)
+# Fiduciary OS (Android & iOS PWA)
 
 An educational household financial planning, property underwriting, and advisory compliance workspace built in **Kotlin** and **Jetpack Compose** (Material Design 3), ported from the Fiduciary OS monorepo.
+
+## Downloads (Android APK & iOS Installable App)
+
+| Platform | Package / Format | Direct Link | Notes |
+|---|---|---|---|
+| **Android** | Native `.apk` (API 26+) | [**Download Android APK (Latest)**](https://github.com/marcusdax/Fiduciary-Planning-Melody/releases/latest/download/Fiduciary-Planning-Melody-android.apk) · [SHA-256](https://github.com/marcusdax/Fiduciary-Planning-Melody/releases/latest/download/Fiduciary-Planning-Melody-android.apk.sha256) | Built & published automatically via `.github/workflows/android-apk-release.yml` on pushes to `main` and `v*` tags. |
+| **iOS (iPhone / iPad)** | Standalone Installable PWA | [**Open iOS Installable Web App**](https://marcusdax.github.io/Fiduciary-Planning-Melody/) | iOS cannot install `.apk` files; open in **Safari → Share → Add to Home Screen** for an offline-capable standalone app (deployed via `.github/workflows/deploy-ios-pwa.yml`). |
+
+> **Repo setup note:** Enable **Settings → Pages → Source: GitHub Actions** to publish the iOS PWA, and optionally add an `ANDROID_GOOGLE_SERVICES_JSON` repository secret for production Firebase builds (CI falls back to a local placeholder config automatically).
 
 ## Features
 
