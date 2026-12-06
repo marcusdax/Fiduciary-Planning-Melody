@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fiduciary OS</string>
+    <string name="nav_goals">Goals</string>
+    <string name="nav_portal">Portal</string>
+    <string name="nav_household">Household</string>
+    <string name="nav_insights">Insights</string>
+    <string name="nav_planning">Planning</string>
+    <string name="nav_advisor">Advisor</string>
+    <string name="disclosure_banner">Educational and illustrative only. Not investment, tax, or legal advice. Verify every figure with a licensed professional.</string>
+</resources>

@@ -1,0 +1,97 @@
+{
+  "entities": {
+    "FinancialGoal": {
+      "title": "FinancialGoal",
+      "description": "User-defined financial goal persisted in Cloud Firestore under the authenticated user's scope.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner Firebase UID matching request.auth.uid"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the financial goal (1-80 characters)"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "RETIREMENT",
+            "HOUSE_DOWN_PAYMENT",
+            "EMERGENCY_FUND",
+            "EDUCATION",
+            "TAXABLE_INVESTING",
+            "CUSTOM"
+          ],
+          "description": "Goal category enum name"
+        },
+        "targetAmount": {
+          "type": "number",
+          "description": "Target dollar amount (> 0)"
+        },
+        "currentAmount": {
+          "type": "number",
+          "description": "Current manually tracked dollar progress (>= 0)"
+        },
+        "targetDateEpochDay": {
+          "type": "integer",
+          "description": "Target completion date encoded as LocalDate.toEpochDay()"
+        },
+        "monthlyContribution": {
+          "type": "number",
+          "description": "Planned monthly contribution in USD (>= 0)"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional planning notes (<= 300 characters)"
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether local approaching-deadline reminders are enabled for this goal"
+        },
+        "reminderDaysBefore": {
+          "type": "integer",
+          "description": "Lead window in days (0-365) before targetDate when local notifications fire"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "LOW",
+            "MEDIUM",
+            "HIGH"
+          ],
+          "description": "User-assigned urgency priority for the goal"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated creation timestamp via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "category",
+        "targetAmount",
+        "currentAmount",
+        "targetDateEpochDay",
+        "monthlyContribution",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/goals/{goalId}": {
+      "schema": {
+        "$ref": "#/entities/FinancialGoal"
+      },
+      "description": "Per-user financial goals collection isolated by Firebase Auth UID."
+    }
+  }
+}
