@@ -249,12 +249,23 @@ class FiduciaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val aiRepository = FiduciaryAiRepository()
     private val aiHistory = mutableListOf<Content>()
 
-    val polarity: StateFlow<ThemePolarity> = prefsStore.polarityFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemePolarity.COBALT)
+    private val _polarity = MutableStateFlow(ThemePolarity.COBALT)
+    val polarity: StateFlow<ThemePolarity> = _polarity.asStateFlow()
 
-    val currency: StateFlow<PreferredCurrency> = prefsStore.currencyFlow
-        .onEach { Formatters.activeCurrency = it }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, PreferredCurrency.USD)
+    private val _currency = MutableStateFlow(PreferredCurrency.USD)
+    val currency: StateFlow<PreferredCurrency> = _currency.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            prefsStore.polarityFlow.collect { saved -> _polarity.value = saved }
+        }
+        viewModelScope.launch {
+            prefsStore.currencyFlow.collect { saved ->
+                Formatters.activeCurrency = saved
+                _currency.value = saved
+            }
+        }
+    }
 
     val teachMe: StateFlow<Boolean> = prefsStore.teachMeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -322,11 +333,13 @@ class FiduciaryViewModel(application: Application) : AndroidViewModel(applicatio
     val agentMessages: StateFlow<List<AgentChatMessage>> = _agentMessages.asStateFlow()
 
     fun setPolarity(polarity: ThemePolarity) {
+        _polarity.value = polarity
         viewModelScope.launch { prefsStore.savePolarity(polarity) }
     }
 
     fun setCurrency(currency: PreferredCurrency) {
         Formatters.activeCurrency = currency
+        _currency.value = currency
         viewModelScope.launch { prefsStore.saveCurrency(currency) }
     }
 

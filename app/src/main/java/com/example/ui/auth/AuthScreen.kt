@@ -84,6 +84,17 @@ fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
+fun isGoogleSignInConfigured(context: Context): Boolean {
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        return false
+    }
+    return clientId.isNotBlank() &&
+        !clientId.contains("localplaceholder", ignoreCase = true) &&
+        !clientId.startsWith("000000000000-")
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -95,12 +106,11 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    if (!isGoogleSignInConfigured(context)) {
         onUnauthenticated()
         return
     }
+    val clientId = context.getString(R.string.default_web_client_id)
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -133,12 +143,15 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
+    if (!isGoogleSignInConfigured(context)) {
+        onAuthError(
+            "Cloud Google Sign-In is not configured in this build (placeholder google-services.json). " +
+                "Tap 'Continue in Local Workspace' below for full offline access, or add your Firebase " +
+                "ANDROID_GOOGLE_SERVICES_JSON secret & signing SHA-1 to enable Google Sign-In."
+        )
         return
     }
+    val clientId = context.getString(R.string.default_web_client_id)
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
@@ -147,7 +160,18 @@ fun onGoogleSignInClicked(
         try {
             val activityContext = context as? Activity
                 ?: throw IllegalStateException("Google Sign-In requires an Activity context.")
-            val cred = credentialManager.getCredential(activityContext, request).credential
+            val cred = try {
+                credentialManager.getCredential(activityContext, request).credential
+            } catch (_: androidx.credentials.exceptions.NoCredentialException) {
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .build()
+                val fallbackReq = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credentialManager.getCredential(activityContext, fallbackReq).credential
+            }
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -160,7 +184,10 @@ fun onGoogleSignInClicked(
             onAuthCancelled()
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed")
+            val detail = e.localizedMessage ?: "Sign in failed"
+            onAuthError(
+                "$detail — Verify this build's SHA-1 fingerprint is registered in Firebase Console, or use Local Workspace below."
+            )
         }
     }
 }
@@ -193,12 +220,17 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val googleConfigured = remember(context) { isGoogleSignInConfigured(context) }
 
-    var checkingAuto by remember { mutableStateOf(true) }
+    var checkingAuto by remember { mutableStateOf(googleConfigured) }
     var isSigningIn by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(googleConfigured) {
+        if (!googleConfigured) {
+            checkingAuto = false
+            return@LaunchedEffect
+        }
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -225,7 +257,10 @@ fun AuthScreen(
                 accentRim = true,
                 modifier = Modifier.widthIn(max = 480.dp)
             ) {
-                StatusReadoutPill("Cloud Sync · Firestore + Gemini", SignalTone.ACCENT)
+                StatusReadoutPill(
+                    label = if (googleConfigured) "Cloud Sync · Firestore + Gemini" else "Offline-First Build · Local Ready",
+                    tone = if (googleConfigured) SignalTone.ACCENT else SignalTone.OK
+                )
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = "AUCTUM · FIDUCIARY OS",
@@ -234,13 +269,17 @@ fun AuthScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Sign in to sync your financial goals",
+                    text = if (googleConfigured) "Sign in to sync your financial goals" else "Open your local Fiduciary OS workspace",
                     style = MaterialTheme.typography.headlineSmall,
                     color = tokens.ink
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Connect your Google account so your targets, saved balances, approaching-deadline reminders, and Gemini investment planning tips persist securely across sessions.",
+                    text = if (googleConfigured) {
+                        "Connect your Google account so your targets, saved balances, approaching-deadline reminders, and Gemini investment planning tips persist securely across sessions."
+                    } else {
+                        "All 6 workspaces, ODASI renovation ROI, Merkle attestation, Conformal Monte Carlo, and SMarT boosts run 100% locally. Add ANDROID_GOOGLE_SERVICES_JSON to GitHub Secrets to enable Cloud Google Sign-In."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = tokens.ink2
                 )
@@ -249,7 +288,7 @@ fun AuthScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AuthFeatureRow(
                         icon = Icons.Filled.Flag,
-                        text = "Private per-user Cloud Firestore goal persistence"
+                        text = "Private per-user local & Cloud Firestore goal persistence"
                     )
                     AuthFeatureRow(
                         icon = Icons.Filled.NotificationsActive,
@@ -257,7 +296,7 @@ fun AuthScreen(
                     )
                     AuthFeatureRow(
                         icon = Icons.Filled.AutoAwesome,
-                        text = "Personalized Gemini investment planning tips"
+                        text = "ODASI Renovation ROI, Merkle Receipts & Conformal UQ"
                     )
                 }
 
@@ -280,80 +319,129 @@ fun AuthScreen(
                     Spacer(Modifier.height(12.dp))
                 }
 
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        isSigningIn = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isSigningIn = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isSigningIn = false
-                                errorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isSigningIn = false
-                            }
+                if (!googleConfigured) {
+                    Button(
+                        onClick = onDemoSignIn,
+                        enabled = !isSigningIn,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("demo_account_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = tokens.accent,
+                            contentColor = tokens.accentInk
                         )
-                    },
-                    enabled = !isSigningIn && !checkingAuto,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .testTag("google_sign_in_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = tokens.accent,
-                        contentColor = tokens.accentInk
-                    )
-                ) {
-                    if (isSigningIn || checkingAuto) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = tokens.accentInk,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(if (checkingAuto) "Checking session..." else "Signing in...")
-                    } else {
+                    ) {
                         Icon(
-                            imageVector = Icons.Filled.AccountCircle,
-                            contentDescription = "Google Sign-In",
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Continue in Local Workspace",
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Sign in with Google")
+                        Text("Continue in Local Workspace")
                     }
-                }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            errorMessage = null
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = onAuthSuccess,
+                                onAuthError = { msg -> errorMessage = msg },
+                                scope = scope
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("google_sign_in_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountCircle,
+                            contentDescription = "Google Sign-In",
+                            tint = tokens.muted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign in with Google (Requires Firebase Secret)", color = tokens.ink2)
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            errorMessage = null
+                            isSigningIn = true
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isSigningIn = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { msg ->
+                                    isSigningIn = false
+                                    errorMessage = msg
+                                },
+                                scope = scope,
+                                onAuthCancelled = {
+                                    isSigningIn = false
+                                }
+                            )
+                        },
+                        enabled = !isSigningIn && !checkingAuto,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("google_sign_in_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = tokens.accent,
+                            contentColor = tokens.accentInk
+                        )
+                    ) {
+                        if (isSigningIn || checkingAuto) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = tokens.accentInk,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(if (checkingAuto) "Checking session..." else "Signing in...")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.AccountCircle,
+                                contentDescription = "Google Sign-In",
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Sign in with Google")
+                        }
+                    }
 
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onDemoSignIn,
-                    enabled = !isSigningIn,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("demo_account_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "Use Demo Account",
-                        tint = tokens.gold,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Use Demo Account (Local)",
-                        color = tokens.ink
-                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onDemoSignIn,
+                        enabled = !isSigningIn,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("demo_account_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Use Demo Account",
+                            tint = tokens.gold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Continue in Local Workspace",
+                            color = tokens.ink
+                        )
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Demo mode loads sample goals locally so you can preview progress charts, deadline notifications, and Gemini tips without signing in.",
+                    text = "Local workspace loads sample goals and saves your household inputs & theme preferences on-device with zero login required.",
                     style = MaterialTheme.typography.bodySmall,
                     color = tokens.muted
                 )

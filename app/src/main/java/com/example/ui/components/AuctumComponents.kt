@@ -61,10 +61,14 @@ fun CircuitBoardBackground(
     content: @Composable () -> Unit
 ) {
     val tokens = LocalAuctumTokens.current
+    val animatedPaper = androidx.compose.animation.animateColorAsState(
+        targetValue = tokens.paper,
+        label = "circuit_board_paper"
+    ).value
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(tokens.paper)
+            .background(animatedPaper)
             .drawBehind {
                 val traceColor = tokens.circuitTrace
                 val viaColor = tokens.circuitVia

@@ -69,7 +69,7 @@ fun AdvisorScreen(viewModel: FiduciaryViewModel) {
                         Text("TRUST INFRASTRUCTURE LAYER", style = MaterialTheme.typography.labelSmall, color = tokens.gold)
                         Text("Advisor Command Center", style = MaterialTheme.typography.headlineSmall, color = tokens.ink)
                     }
-                    StatusReadoutPill("SR 11-7 Preview", SignalTone.ACCENT)
+                    StatusReadoutPill("SR 11-7 Audit", SignalTone.ACCENT)
                 }
                 Spacer(Modifier.height(10.dp))
                 SegmentedSelector(

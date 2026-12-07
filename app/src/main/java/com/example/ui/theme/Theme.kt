@@ -111,31 +111,31 @@ private val ChromeTokens = AuctumTokens(
 private val DuskTokens = AuctumTokens(
     polarity = ThemePolarity.DUSK,
     isDark = true,
-    paper = Color(0xFF141826),
-    paper2 = Color(0xFF1B2030),
-    plateHi = Color(0xFF262D3F),
-    plateMid = Color(0xFF1E2434),
-    plateLo = Color(0xFF171C2A),
-    wellHi = Color(0xFF10141F),
-    wellLo = Color(0xFF191E2C),
-    ink = Color(0xFFF2F5FB),
-    ink2 = Color(0xFFD7DDED),
-    muted = Color(0xFFA6B0C6),
-    faint = Color(0xFF7C869D),
-    rule = Color(0x1FFFFFFF),
-    rimHi = Color(0x29FFFFFF),
-    accent = Color(0xFFB9B2FF),
-    accentInk = Color(0xFF151A2A),
+    paper = Color(0xFF1F2233),
+    paper2 = Color(0xFF282C40),
+    plateHi = Color(0xFF353B54),
+    plateMid = Color(0xFF2B3046),
+    plateLo = Color(0xFF222638),
+    wellHi = Color(0xFF181B29),
+    wellLo = Color(0xFF23273A),
+    ink = Color(0xFFF5F6FA),
+    ink2 = Color(0xFFDADFF0),
+    muted = Color(0xFFADB6CE),
+    faint = Color(0xFF838DA8),
+    rule = Color(0x2EFFFFFF),
+    rimHi = Color(0x38FFFFFF),
+    accent = Color(0xFFC4B5FD),
+    accentInk = Color(0xFF181B29),
     cyan = Color(0xFF6FE3D2),
-    gold = Color(0xFFE3BD7A),
+    gold = Color(0xFFF0C674),
     ok = Color(0xFF74D6A4),
     warn = Color(0xFFE8B96B),
     crit = Color(0xFFFF9A9A),
-    okSoft = Color(0x1F74D6A4),
-    warnSoft = Color(0x24E8B96B),
-    critSoft = Color(0x1FFF9A9A),
-    circuitTrace = Color(0x3889A8FF),
-    circuitVia = Color(0x5CE3BD7A)
+    okSoft = Color(0x2474D6A4),
+    warnSoft = Color(0x29E8B96B),
+    critSoft = Color(0x24FF9A9A),
+    circuitTrace = Color(0x45C4B5FD),
+    circuitVia = Color(0x70F0C674)
 )
 
 val LocalAuctumTokens = staticCompositionLocalOf { CobaltTokens }
@@ -202,6 +202,24 @@ fun FiduciaryTheme(
         ThemePolarity.COBALT -> CobaltTokens
         ThemePolarity.CHROME -> ChromeTokens
         ThemePolarity.DUSK -> DuskTokens
+    }
+
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            val window = (view.context as? android.app.Activity)?.window
+            if (window != null) {
+                window.decorView.setBackgroundColor(android.graphics.Color.argb(
+                    (tokens.paper.alpha * 255).toInt(),
+                    (tokens.paper.red * 255).toInt(),
+                    (tokens.paper.green * 255).toInt(),
+                    (tokens.paper.blue * 255).toInt()
+                ))
+                val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !tokens.isDark
+                controller.isAppearanceLightNavigationBars = !tokens.isDark
+            }
+        }
     }
 
     CompositionLocalProvider(

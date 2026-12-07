@@ -460,7 +460,12 @@ fun FiduciaryAppShell(
                             PortalScreen(viewModel = viewModel, onNavigate = ::navigateTo)
                         }
                         composable(AppDestination.HOUSEHOLD.route) {
-                            HouseholdScreen(viewModel = viewModel, onNavigate = ::navigateTo)
+                            val liveGoals by goalsViewModel.goals.collectAsStateWithLifecycle()
+                            HouseholdScreen(
+                                viewModel = viewModel,
+                                goals = liveGoals,
+                                onNavigate = ::navigateTo
+                            )
                         }
                         composable(AppDestination.INSIGHTS.route) {
                             InsightsScreen(viewModel = viewModel)
