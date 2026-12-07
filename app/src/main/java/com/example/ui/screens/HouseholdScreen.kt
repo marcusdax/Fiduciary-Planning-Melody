@@ -67,6 +67,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HouseholdScreen(
     viewModel: FiduciaryViewModel,
+    goals: List<com.example.domain.model.FinancialGoal> = emptyList(),
     onNavigate: (AppDestination) -> Unit
 ) {
     val tokens = LocalAuctumTokens.current
@@ -86,10 +87,10 @@ fun HouseholdScreen(
     val smartResult = remember(inputs, smartCommitPct) {
         BehavioralBoostEngine.simulateSmartEscalation(inputs, smartCommitPct)
     }
-    val mastery = remember(picture, hasOptimizedRenovation, hasVerifiedAttestation, hasSimulatedSmart, consent) {
+    val mastery = remember(picture, goals, hasOptimizedRenovation, hasVerifiedAttestation, hasSimulatedSmart, consent) {
         BehavioralBoostEngine.evaluateMastery(
             picture = picture,
-            goals = emptyList(),
+            goals = goals,
             hasOptimizedRenovation = hasOptimizedRenovation,
             hasVerifiedAttestation = hasVerifiedAttestation,
             hasSimulatedSmart = hasSimulatedSmart,
